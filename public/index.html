@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin HQ — Login</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: #0b0f19; }
+    .glow { box-shadow: 0 0 40px rgba(59, 130, 246, 0.15); }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center text-gray-100 font-sans">
+  <div class="w-full max-w-md p-8">
+    <div class="text-center mb-8">
+      <h1 class="text-3xl font-bold tracking-tight">Admin HQ</h1>
+      <p class="text-gray-400 mt-2 text-sm">Minecraft Staff Portal</p>
+    </div>
+
+    <div id="login-card" class="bg-gray-900/80 border border-gray-800 rounded-2xl p-8 glow">
+      <form id="login-form" class="space-y-5">
+        <div>
+          <label class="block text-sm text-gray-400 mb-1.5">Staff ID</label>
+          <input type="text" id="staffId" required
+            class="w-full bg-gray-950 border border-gray-700 rounded-lg px-4 py-3 focus:outline-none focus:border-blue-500 transition"
+            placeholder="STF-XXXXXXXX" autocomplete="off" />
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1.5">Current Code <span class="text-xs text-gray-500">(changes every 30s)</span></label>
+          <input type="text" id="code" required maxlength="10"
+            class="w-full bg-gray-950 border border-gray-700 rounded-lg px-4 py-3 tracking-widest text-center text-lg font-mono focus:outline-none focus:border-blue-500 transition uppercase"
+            placeholder="XXXXXXXXXX" autocomplete="off" />
+        </div>
+        <button type="submit"
+          class="w-full bg-blue-600 hover:bg-blue-500 text-white font-medium py-3 rounded-lg transition">
+          Sign In
+        </button>
+        <p id="login-error" class="text-red-400 text-sm text-center hidden"></p>
+      </form>
+
+      <div class="mt-6 pt-6 border-t border-gray-800 text-center">
+        <button id="show-code-btn" class="text-sm text-blue-400 hover:text-blue-300 transition">
+          Need your current code? →
+        </button>
+      </div>
+    </div>
+
+    <div id="code-card" class="bg-gray-900/80 border border-gray-800 rounded-2xl p-8 glow hidden">
+      <h2 class="text-lg font-semibold mb-4">Get Current Code</h2>
+      <div class="space-y-4">
+        <div>
+          <label class="block text-sm text-gray-400 mb-1.5">Your Staff ID</label>
+          <input type="text" id="lookup-id"
+            class="w-full bg-gray-950 border border-gray-700 rounded-lg px-4 py-3 focus:outline-none focus:border-blue-500"
+            placeholder="STF-XXXXXXXX" />
+        </div>
+        <button id="lookup-btn"
+          class="w-full bg-gray-700 hover:bg-gray-600 text-white py-3 rounded-lg transition">
+          Show Code
+        </button>
+        <div id="code-result" class="hidden text-center py-4">
+          <p class="text-sm text-gray-400 mb-1">Current code for <span id="result-name" class="text-white"></span></p>
+          <p id="result-code" class="text-3xl font-mono tracking-widest text-green-400 my-3"></p>
+          <p class="text-xs text-gray-500">Changes in <span id="result-timer" class="text-yellow-400">--</span>s</p>
+        </div>
+        <p id="lookup-error" class="text-red-400 text-sm text-center hidden"></p>
+      </div>
+      <button id="back-to-login" class="mt-6 text-sm text-gray-400 hover:text-white transition w-full text-center">
+        ← Back to login
+      </button>
+    </div>
+  </div>
+
+  <script>
+    const loginCard = document.getElementById('login-card');
+    const codeCard = document.getElementById('code-card');
+    const loginForm = document.getElementById('login-form');
+    const loginError = document.getElementById('login-error');
+    const showCodeBtn = document.getElementById('show-code-btn');
+    const backBtn = document.getElementById('back-to-login');
+    const lookupBtn = document.getElementById('lookup-btn');
+    const codeResult = document.getElementById('code-result');
+    const lookupError = document.getElementById('lookup-error');
+
+    showCodeBtn.onclick = () => {
+      loginCard.classList.add('hidden');
+      codeCard.classList.remove('hidden');
+    };
+    backBtn.onclick = () => {
+      codeCard.classList.add('hidden');
+      loginCard.classList.remove('hidden');
+      codeResult.classList.add('hidden');
+    };
+
+    loginForm.onsubmit = async (e) => {
+      e.preventDefault();
+      loginError.classList.add('hidden');
+      const staffId = document.getElementById('staffId').value.trim();
+      const code = document.getElementById('code').value.trim().toUpperCase();
+
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ staffId, code })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Login failed');
+
+        localStorage.setItem('hq_token', data.token);
+        localStorage.setItem('hq_staff', JSON.stringify(data.staff));
+        window.location.href = '/dashboard.html';
+      } catch (err) {
+        loginError.textContent = err.message;
+        loginError.classList.remove('hidden');
+      }
+    };
+
+    let timerInterval = null;
+    lookupBtn.onclick = async () => {
+      lookupError.classList.add('hidden');
+      codeResult.classList.add('hidden');
+      const staffId = document.getElementById('lookup-id').value.trim();
+      if (!staffId) return;
+
+      try {
+        const res = await fetch('/api/code', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ staffId })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed');
+
+        document.getElementById('result-name').textContent = data.name + ' (' + data.staffId + ')';
+        document.getElementById('result-code').textContent = data.code;
+        codeResult.classList.remove('hidden');
+
+        if (timerInterval) clearInterval(timerInterval);
+        let remaining = data.remaining;
+        const timerEl = document.getElementById('result-timer');
+        timerEl.textContent = remaining;
+
+        timerInterval = setInterval(async () => {
+          remaining--;
+          if (remaining <= 0) {
+            const r = await fetch('/api/code', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ staffId })
+            });
+            const d = await r.json();
+            if (r.ok) {
+              document.getElementById('result-code').textContent = d.code;
+              remaining = d.remaining;
+            }
+          }
+          timerEl.textContent = remaining;
+        }, 1000);
+      } catch (err) {
+        lookupError.textContent = err.message;
+        lookupError.classList.remove('hidden');
+      }
+    };
+
+    document.getElementById('code').addEventListener('input', (e) => {
+      e.target.value = e.target.value.toUpperCase();
+    });
+  </script>
+</body>
+</html>
